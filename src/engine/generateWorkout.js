@@ -111,6 +111,43 @@ function buildCandidates({ library, equipment, unavailableEquipment, unavailable
     .sort((a, b) => b.score - a.score);
 }
 
+function selectCircuitExercises(candidates, focus) {
+  const byMuscle = new Map();
+  for (const muscle of focus) {
+    const options = candidates.filter(({ exercise }) => exercise.muscles[0] === muscle);
+    if (options.length < 2) return { exercises: [], unavailableFocus: [muscle] };
+
+    const chosen = [];
+    const usedPatterns = new Set();
+    for (const { exercise } of options) {
+      if (chosen.some((item) => item.id === exercise.id)) continue;
+      if (usedPatterns.has(exercise.pattern) && chosen.length === 0) continue;
+      chosen.push(exercise);
+      usedPatterns.add(exercise.pattern);
+      if (chosen.length === 2) break;
+    }
+    // If a muscle has only one movement pattern available, two distinct
+    // exercises are still preferable to silently omitting that muscle.
+    if (chosen.length < 2) {
+      for (const { exercise } of options) {
+        if (!chosen.some((item) => item.id === exercise.id)) chosen.push(exercise);
+        if (chosen.length === 2) break;
+      }
+    }
+    if (chosen.length < 2) return { exercises: [], unavailableFocus: [muscle] };
+    byMuscle.set(muscle, chosen);
+  }
+
+  // Round one visits every selected muscle, then round two repeats the circuit.
+  const exercises = [];
+  for (let round = 0; round < 2; round += 1) {
+    for (const muscle of focus) {
+      exercises.push({ ...byMuscle.get(muscle)[round], circuitRound: round + 1, circuitMuscle: muscle });
+    }
+  }
+  return { exercises, unavailableFocus: [] };
+}
+
 function selectExercises(candidates, focus, maxExercises) {
   const selected = [];
   const usedPatterns = new Set();
@@ -210,12 +247,15 @@ export function generateWorkout({
   const minimumExercisesForFocus = focusOverride?.length
     ? Math.min(7, Math.max(exerciseCount, focusOverride.length * 2))
     : exerciseCount;
+  const circuitMode = constraints.workoutStyle === "circuit" && !singleExerciseShuffle;
   const maxExercises = singleExerciseShuffle
     ? 1
-    : Math.min(
-      minimumExercisesForFocus,
-      timeCaps[timeAvailable] || minimumExercisesForFocus
-    );
+    : circuitMode
+      ? focus.length * 2
+      : Math.min(
+        minimumExercisesForFocus,
+        timeCaps[timeAvailable] || minimumExercisesForFocus
+      );
 
   let candidates = buildCandidates({
     library, equipment, unavailableEquipment, unavailableExerciseIds, equipmentModes, focus, recentIds, energy, intensity, excludeIds, shuffle, behavior,
@@ -238,6 +278,9 @@ export function generateWorkout({
     } else {
       selected = [];
     }
+  } else if (circuitMode) {
+    const circuit = selectCircuitExercises(candidates, focus);
+    selected = circuit.exercises;
   } else {
     selected = selectExercises(candidates, focus, maxExercises);
   }
@@ -276,6 +319,8 @@ export function generateWorkout({
   if (missingFocus.length) selected = [];
 
   return {
+    circuit: circuitMode,
+    circuitRounds: circuitMode ? 2 : 0,
     unavailableFocus: missingFocus,
     recommendedExerciseCount: focusOverride?.length
       ? Math.min(7, Math.max(2, focusOverride.length * 2))
