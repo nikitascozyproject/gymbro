@@ -95,3 +95,32 @@ test("a supported shoulders-and-biceps session includes both muscle groups", () 
   assert.ok(result.focus.includes("Shoulders"));
   assert.ok(result.focus.includes("Biceps"));
 });
+
+test("circuit mode creates two exercises per selected muscle in two rounds", () => {
+  const result = generateWorkout({
+    ...base,
+    focusOverride: ["back", "core"],
+    exerciseCount: 4,
+    constraints: { ...base.constraints, workoutStyle: "circuit" },
+  });
+  assert.equal(result.circuit, true);
+  assert.equal(result.circuitRounds, 2);
+  assert.equal(result.exercises.length, 4);
+  assert.deepEqual(result.exercises.map((exercise) => exercise.circuitRound), [1, 1, 2, 2]);
+  for (const muscle of ["back", "core"]) {
+    assert.equal(result.exercises.filter((exercise) => exercise.circuitMuscle === muscle).length, 2);
+  }
+});
+
+test("circuit mode refuses to build if a selected muscle has fewer than two eligible exercises", () => {
+  const limitedLibrary = exerciseLibrary.filter((exercise) => exercise.muscles[0] === "shoulders").slice(0, 1);
+  const result = generateWorkout({
+    ...base,
+    library: limitedLibrary,
+    focusOverride: ["shoulders"],
+    exerciseCount: 2,
+    constraints: { ...base.constraints, workoutStyle: "circuit" },
+  });
+  assert.deepEqual(result.exercises, []);
+  assert.deepEqual(result.unavailableFocus, ["shoulders"]);
+});
