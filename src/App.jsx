@@ -478,7 +478,10 @@ export default function App() {
   const applyCustomization=(muscles,count,constraints)=>{
   const custom=generateWorkout({library:exerciseLibrary,equipment:state.profile.equipment,unavailableEquipment:state.profile.unavailableEquipment || [],unavailableExerciseIds:state.profile.unavailableExerciseIds || [],trainingDays:state.profile.trainingDays,history:state.history,focusOverride:muscles,exerciseCount:count,constraints});
   if (!custom.exercises.length || custom.unavailableFocus?.length) {
-    window.alert(`Gymbro couldn't build a session covering every selected muscle with your current equipment. Review your equipment options and try again.`);
+    const unavailable = custom.unavailableFocus?.length
+      ? custom.unavailableFocus.map(muscle => muscle[0].toUpperCase() + muscle.slice(1)).join(", ")
+      : "one or more selected muscle groups";
+    window.alert(`Gymbro needs two eligible exercises for every muscle in a circuit. It couldn't find two for: ${unavailable}. Try enabling more equipment options or selecting fewer muscle groups.`);
     return;
   }
   setTodayPlan(custom);
