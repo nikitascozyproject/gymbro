@@ -240,6 +240,7 @@ function WorkoutCustomizer({ focus, count, savedCustomization, onApply, onClose 
   const [energy, setEnergy] = useState(saved.energy || "normal");
   const [intensity, setIntensity] = useState(saved.intensity || "moderate");
   const [equipmentModes, setEquipmentModes] = useState(saved.equipmentModes || ["equipment"]);
+  const [workoutStyle, setWorkoutStyle] = useState(saved.workoutStyle || "standard");
 
   const toggleMuscle = muscle => setSelected(current => current.includes(muscle) ? current.filter(item => item !== muscle) : [...current, muscle]);
   useEffect(() => {
@@ -258,6 +259,13 @@ function WorkoutCustomizer({ focus, count, savedCustomization, onApply, onClose 
     <label>Muscle groups</label>
     <div className="muscle-grid">{MUSCLES.map(muscle => <button key={muscle} className={`muscle-choice ${selected.includes(muscle) ? "selected" : ""} ${suggestedMuscles.includes(muscle) && !selected.includes(muscle) ? "suggested" : ""}`} onClick={()=>toggleMuscle(muscle)}><span>{MUSCLE_LABELS[muscle]}</span>{selected.includes(muscle) && <Check size={15}/>}</button>)}</div>
 
+    <label>Workout format</label>
+    <div className="segmented workout-style-choice">
+      <button className={workoutStyle === "standard" ? "selected" : ""} onClick={()=>setWorkoutStyle("standard")}>Standard</button>
+      <button className={workoutStyle === "circuit" ? "selected" : ""} onClick={()=>setWorkoutStyle("circuit")}>Circuit</button>
+    </div>
+    {workoutStyle === "circuit" && <p className="customizer-note">Circuit format gives you 2 different exercises for every selected muscle group, arranged into 2 rounds. Complete each movement in Round 1, then repeat the sequence in Round 2.</p>}
+
     <label>How much time do you have?</label>
     <div className="time-choice-grid">{["20","30","45","60+"].map(value => <button key={value} className={`${timeAvailable===value ? "selected" : ""} ${recommendedTime===value ? "recommended" : ""}`} onClick={()=>setTimeAvailable(value)}><strong>{value}</strong><span>min</span></button>)}</div>
     {selected.length > 1 && <p className="smart-time-note"><Sparkles size={13}/> {selected.length >= 3 ? "Three or more muscle groups need a longer session. Gymbro suggests 60+ minutes." : "Two muscle groups need enough volume. Gymbro suggests 45 minutes."}</p>}
@@ -274,8 +282,8 @@ function WorkoutCustomizer({ focus, count, savedCustomization, onApply, onClose 
       ].map(([value,label])=><button key={value} className={equipmentModes.includes(value)?"selected":""} onClick={()=>setEquipmentModes(current => current.includes(value) ? current.filter(item => item !== value) : [...current, value])}>{label}</button>)}</div><p className="customizer-note">Choose one or more. Gymbro will use the equipment options you selected for the muscles you're training.</p></div>
     </div>}
 
-    <div className="customizer-summary"><span>{selected.length ? selected.map(x=>x[0].toUpperCase()+x.slice(1)).join(" + ") : "Choose a muscle group"}</span><span>{countForTime(timeAvailable)} exercises · {timeAvailable} min</span></div>
-    <button className="primary-button" disabled={!selected.length} onClick={()=>onApply(selected, countForTime(timeAvailable), {timeAvailable, energy, intensity, equipmentModes})}>Build today's workout <ChevronRight size={17}/></button>
+    <div className="customizer-summary"><span>{selected.length ? selected.map(x=>x[0].toUpperCase()+x.slice(1)).join(" + ") : "Choose a muscle group"}</span><span>{workoutStyle === "circuit" ? selected.length * 2 + " exercises · 2 rounds" : countForTime(timeAvailable) + " exercises"} · {timeAvailable} min</span></div>
+    <button className="primary-button" disabled={!selected.length} onClick={()=>onApply(selected, workoutStyle === "circuit" ? selected.length * 2 : countForTime(timeAvailable), {timeAvailable, energy, intensity, equipmentModes, workoutStyle})}>Build today's workout <ChevronRight size={17}/></button>
   </section></div>;
 }
 function Setup({ profile, onSave, onClose }) {
@@ -474,7 +482,7 @@ export default function App() {
     return;
   }
   setTodayPlan(custom);
-  setState(c=>({...c,todayPlan:custom,todayCustomization:{muscles,timeAvailable:constraints.timeAvailable,energy:constraints.energy,intensity:constraints.intensity,equipmentModes:constraints.equipmentModes}}));
+  setState(c=>({...c,todayPlan:custom,todayCustomization:{muscles,timeAvailable:constraints.timeAvailable,energy:constraints.energy,intensity:constraints.intensity,equipmentModes:constraints.equipmentModes,workoutStyle:constraints.workoutStyle || "standard"}}));
   setCompleted([]);
   setShowAll(false);
   setShowCustomizer(false);
@@ -577,9 +585,10 @@ export default function App() {
       {(sessionStage === "workout" || sessionStage === "cooldown") && <>
         <section className="workout-section-heading" aria-label="Workout section">
           <div><span className="section-label">02 · STRENGTH SESSION</span><h2>Your workout</h2><p>Move through the exercises at your pace. Mark each one complete as you go.</p></div>
-          <span className="workout-section-count">{workout.exercises.length} movements</span>
+          <span className="workout-section-count">{workout.circuit ? "2-round circuit · " : ""}{workout.exercises.length} movements</span>
         </section>
-        <section className="exercise-list">{visible.map((exercise,index)=><ExerciseCard key={exercise.id} exercise={exercise} index={index} completed={completed.includes(exercise.id)} onToggle={()=>toggle(exercise.id)} onShuffle={shuffleExercise} onPlay={setDemoExercise} onNoEquipment={reportMissingEquipment} weight={state.profile.exerciseLoads?.[exercise.id] ?? ""} onWeightChange={value=>updateExerciseWeight(exercise.id,value)} unavailableEquipment={state.profile.unavailableEquipment || []} unavailableExerciseIds={state.profile.unavailableExerciseIds || []}/>)}</section>
+        {workout.circuit && <p className="customizer-note circuit-instructions">Complete all movements in Round 1 in order, rest, then repeat the same sequence for Round 2.</p>}
+        <section className="exercise-list">{visible.map((exercise,index)=><React.Fragment key={exercise.id}>{workout.circuit && (index === 0 || exercise.circuitRound !== visible[index-1]?.circuitRound) && <div className="circuit-round-label">ROUND {exercise.circuitRound}</div>}<ExerciseCard exercise={exercise} index={index} completed={completed.includes(exercise.id)} onToggle={()=>toggle(exercise.id)} onShuffle={shuffleExercise} onPlay={setDemoExercise} onNoEquipment={reportMissingEquipment} weight={state.profile.exerciseLoads?.[exercise.id] ?? ""} onWeightChange={value=>updateExerciseWeight(exercise.id,value)} unavailableEquipment={state.profile.unavailableEquipment || []} unavailableExerciseIds={state.profile.unavailableExerciseIds || []}/></React.Fragment>)}</section>
         <div className="list-actions"><button className="secondary-button" onClick={()=>setShowAll(!showAll)}>{showAll?"Show less":"See full workout"} <ChevronRight size={17}/></button>{completed.length>0&&<button className="quiet-button" onClick={()=>setCompleted([])}><RotateCcw size={15}/> Reset</button>}
         <button className="primary-button compact finish-workout-button" onClick={finishForToday} disabled={!completed.length}>Finish my workout <Check size={16}/></button></div>
         <section className="next-card"><div className="next-icon"><Flame size={21}/></div><div><span className="section-label">THE ENGINE</span><h3>Your next workout changes based on what you actually do.</h3><p>Gymbro rotates movement patterns and avoids recently completed exercises when it builds your next session.</p></div><Settings2 className="next-arrow" size={20}/></section>
