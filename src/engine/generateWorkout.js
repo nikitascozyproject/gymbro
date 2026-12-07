@@ -113,9 +113,13 @@ function buildCandidates({ library, equipment, unavailableEquipment, unavailable
 
 function selectCircuitExercises(candidates, focus) {
   const byMuscle = new Map();
+  const unavailableFocus = [];
   for (const muscle of focus) {
     const options = candidates.filter(({ exercise }) => exercise.muscles[0] === muscle);
-    if (options.length < 2) return { exercises: [], unavailableFocus: [muscle] };
+    if (options.length < 2) {
+      unavailableFocus.push(muscle);
+      continue;
+    }
 
     const chosen = [];
     const usedPatterns = new Set();
@@ -126,17 +130,22 @@ function selectCircuitExercises(candidates, focus) {
       usedPatterns.add(exercise.pattern);
       if (chosen.length === 2) break;
     }
-    // If a muscle has only one movement pattern available, two distinct
-    // exercises are still preferable to silently omitting that muscle.
+    // Repeated movement patterns are allowed when the eligible pool is small,
+    // but the two exercise IDs must always be different.
     if (chosen.length < 2) {
       for (const { exercise } of options) {
         if (!chosen.some((item) => item.id === exercise.id)) chosen.push(exercise);
         if (chosen.length === 2) break;
       }
     }
-    if (chosen.length < 2) return { exercises: [], unavailableFocus: [muscle] };
+    if (chosen.length < 2) {
+      unavailableFocus.push(muscle);
+      continue;
+    }
     byMuscle.set(muscle, chosen);
   }
+
+  if (unavailableFocus.length) return { exercises: [], unavailableFocus };
 
   // Round one visits every selected muscle, then round two repeats the circuit.
   const exercises = [];
@@ -262,6 +271,7 @@ export function generateWorkout({
   });
 
   let selected;
+  let circuitUnavailableFocus = [];
   if (shuffle && maxExercises === 1) {
     // A single-exercise shuffle must stay inside the muscle being replaced.
     // The directory is broad, but the substitution pool is deliberately narrow.
@@ -281,6 +291,7 @@ export function generateWorkout({
   } else if (circuitMode) {
     const circuit = selectCircuitExercises(candidates, focus);
     selected = circuit.exercises;
+    circuitUnavailableFocus = circuit.unavailableFocus;
   } else {
     selected = selectExercises(candidates, focus, maxExercises);
   }
@@ -313,9 +324,9 @@ export function generateWorkout({
   // A custom multi-muscle session is not valid if the generator cannot
   // include at least one movement that trains every requested muscle.
   // Returning a partial plan makes the UI claim to cover muscles it omitted.
-  const missingFocus = focus.filter(
-    (muscle) => !selected.some((exercise) => exercise.muscles.includes(muscle))
-  );
+  const missingFocus = circuitMode
+    ? circuitUnavailableFocus
+    : focus.filter((muscle) => !selected.some((exercise) => exercise.muscles.includes(muscle)));
   if (missingFocus.length) selected = [];
 
   return {
