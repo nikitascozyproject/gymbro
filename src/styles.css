@@ -1233,3 +1233,19 @@ body { background: var(--gymbro-cream); color: var(--gymbro-ink); }
 }
 .equipment-feedback-button.is-noted svg { color: #58664a; }
 .equipment-feedback-button { transition: background-color .18s ease, color .18s ease, border-color .18s ease; }
+
+
+/* Circuit workout presentation */
+.workout-style-choice { margin: 8px 0 12px; }
+.circuit-instructions { margin: 12px 0 16px; }
+.circuit-round-label {
+  grid-column: 1 / -1;
+  margin: 16px 0 4px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #e8e8df;
+  color: #34342f;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .16em;
+}
